@@ -132,9 +132,25 @@ The installer is in `src-tauri\target\release\bundle\nsis\`.
 ### Windows and Linux installers from GitHub Actions
 
 `.github/workflows/build.yml` builds native packages on both systems: `.deb` and `.AppImage` on
-Ubuntu, and an NSIS `.exe` installer on Windows. Push a tag such as `v1.0.0`, or run the workflow
-by hand, and download the artifacts. When you run it by hand, you can fill the optional `client_id`
-and `tenant` fields to make an organisation package (see below).
+Ubuntu, and an NSIS `.exe` installer on Windows.
+
+To publish a release:
+
+1. Set the new version in `package.json` and `src-tauri/tauri.conf.json` (for example `1.0.1`).
+2. Commit the change, then push a matching tag:
+
+```bash
+git tag v1.0.1
+git push origin main v1.0.1
+```
+
+The workflow builds both systems and creates a GitHub Release named `Courier 1.0.1` with generated
+notes. It attaches the `.deb`, `.AppImage` and `.exe` installers to the release. If a release for
+that tag already exists, the workflow uploads the installers to it again.
+
+When you run the workflow by hand, it builds the packages and keeps them as workflow artifacts; it
+does not create a release. You can fill the optional `client_id`, `tenant`, `app_name` and
+`identifier` fields to make an organisation package (see below).
 
 ## Package for your organisation (app ID and tenant already filled)
 
