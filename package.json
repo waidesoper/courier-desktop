@@ -1,0 +1,32 @@
+{
+  "name": "courier-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Courier for Windows and Linux: Microsoft 365 mail, calendar, contacts and tasks, plus local Outlook PST/OST files",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri",
+    "package:org": "bun run scripts/package-org.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-dialog": "2.9.0",
+    "dompurify": "^3.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "@types/chrome": "^0.3.7",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

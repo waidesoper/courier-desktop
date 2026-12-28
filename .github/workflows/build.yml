@@ -1,0 +1,82 @@
+name: Build Courier desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      client_id:
+        description: "Entra application (client) ID to bake in (optional, for an organisation build)"
+        required: false
+        type: string
+      tenant:
+        description: "Entra tenant ID or domain to bake in (optional; set it with client_id)"
+        required: false
+        type: string
+      app_name:
+        description: "App name for an organisation build (optional; default Courier)"
+        required: false
+        type: string
+      identifier:
+        description: "Bundle identifier for an organisation build (optional; set it with app_name to install beside Courier)"
+        required: false
+        type: string
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux packages
+            os: ubuntu-22.04
+            bundles: deb,appimage
+            artifact: courier-linux
+          - name: Windows installer
+            os: windows-latest
+            bundles: nsis
+            artifact: courier-windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            librsvg2-dev libayatana-appindicator3-dev patchelf build-essential curl wget file
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install front-end packages
+        run: bun install --frozen-lockfile
+
+      - name: Build packages
+        shell: bash
+        env:
+          COURIER_CLIENT_ID: ${{ inputs.client_id }}
+          COURIER_TENANT: ${{ inputs.tenant }}
+          COURIER_APP_NAME: ${{ inputs.app_name }}
+          COURIER_IDENTIFIER: ${{ inputs.identifier }}
+        run: |
+          if [ -n "$COURIER_CLIENT_ID" ] || [ -n "$COURIER_TENANT" ] || [ -n "$COURIER_APP_NAME" ] || [ -n "$COURIER_IDENTIFIER" ]; then
+            bun run package:org -- --bundles "${{ matrix.bundles }}"
+          else
+            bun run tauri build --bundles "${{ matrix.bundles }}"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/release/bundle/**
+            src-tauri/target/release/courier-desktop
+            src-tauri/target/release/courier-desktop.exe
