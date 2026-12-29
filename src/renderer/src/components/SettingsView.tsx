@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { getVersion } from '@tauri-apps/api/app'
+import { relaunch } from '@tauri-apps/plugin-process'
+import { check } from '@tauri-apps/plugin-updater'
 import type {
   AccountConfig,
   AppConfig,
@@ -134,6 +137,11 @@ export function SettingsView({ config, activeAccount, welcome, onConfigChange }:
   const [redirectUri, setRedirectUri] = useState('')
   const [offlineSummaries, setOfflineSummaries] = useState<Record<string, OfflineSummary | null>>({})
   const [offlineBusy, setOfflineBusy] = useState<Record<string, string | null>>({})
+  const [appVersion, setAppVersion] = useState('')
+  const [updateBusy, setUpdateBusy] = useState(false)
+  const [updateStatus, setUpdateStatus] = useState('')
+  const [updatePercent, setUpdatePercent] = useState<number | null>(null)
+  const [updateError, setUpdateError] = useState('')
   const graphAccountKey = config.accounts
     .filter((account) => account.kind !== 'local')
     .map((account) => account.id)
@@ -143,6 +151,12 @@ export function SettingsView({ config, activeAccount, welcome, onConfigChange }:
     api
       .getRedirectUri()
       .then(setRedirectUri)
+      .catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    getVersion()
+      .then(setAppVersion)
       .catch(() => undefined)
   }, [])
 
@@ -625,6 +639,43 @@ export function SettingsView({ config, activeAccount, welcome, onConfigChange }:
       push(errorMessage(error), 'error')
     } finally {
       setBusy(null)
+    }
+  }
+
+  const checkForUpdates = async () => {
+    if (updateBusy) return
+    setUpdateBusy(true)
+    setUpdatePercent(null)
+    setUpdateError('')
+    setUpdateStatus('Checking for updates…')
+    try {
+      const update = await check({ timeout: 30000 })
+      if (!update) {
+        setUpdateStatus(`You have the latest version${appVersion ? ` (${appVersion})` : ''}.`)
+        return
+      }
+      let total = 0
+      let downloaded = 0
+      setUpdateStatus(`Downloading ${appName()} ${update.version}…`)
+      await update.downloadAndInstall((event) => {
+        if (event.event === 'Started') {
+          total = event.data.contentLength ?? 0
+        } else if (event.event === 'Progress') {
+          downloaded += event.data.chunkLength
+          setUpdatePercent(total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : null)
+        } else if (event.event === 'Finished') {
+          setUpdatePercent(100)
+          setUpdateStatus('Update downloaded. Installing…')
+        }
+      })
+      setUpdateStatus('Update installed. Restarting…')
+      await relaunch()
+    } catch (error) {
+      const message = errorMessage(error)
+      setUpdateStatus('')
+      setUpdateError(`Could not update ${appName()}. ${message}`)
+    } finally {
+      setUpdateBusy(false)
     }
   }
 
@@ -1396,6 +1447,36 @@ export function SettingsView({ config, activeAccount, welcome, onConfigChange }:
               {busy === 'signature' ? 'Saving…' : 'Save signatures'}
             </button>
           </div>
+        </section>
+
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>Updates</h2>
+              <p className="hint" style={{ margin: 0 }}>
+                {appName()} checks its own update channel for signed releases on GitHub. Standard Courier and
+                organisation builds do not update each other. On Linux, automatic updates work with the AppImage;
+                for the .deb package, install the new package from the release page.
+              </p>
+            </div>
+          </div>
+          <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}>
+            <button type="button" className="btn" onClick={() => void checkForUpdates()} disabled={updateBusy}>
+              {updateBusy ? 'Updating…' : 'Check for updates'}
+            </button>
+            {appVersion ? <span className="hint">Version {appVersion}</span> : null}
+          </div>
+          {updateStatus ? (
+            <div className="hint" role="status" style={{ marginTop: 8 }}>
+              {updateStatus}
+              {updatePercent !== null && updateBusy ? ` ${updatePercent}%` : ''}
+            </div>
+          ) : null}
+          {updateError ? (
+            <div className="hint" role="alert" style={{ marginTop: 8 }}>
+              {updateError}
+            </div>
+          ) : null}
         </section>
       </div>
     </div>

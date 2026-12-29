@@ -9,6 +9,10 @@
  *
  * The values can also come from COURIER_CLIENT_ID, COURIER_TENANT, COURIER_APP_NAME and
  * COURIER_IDENTIFIER. Extra flags after `--` are passed to `tauri build`.
+ *
+ * Every organisation build uses its own update channel (org-<identifier>, or org-<client id> when
+ * the default identifier is kept), so it never receives standard Courier or other organisation
+ * updates.
  */
 
 import { spawnSync } from 'node:child_process'
@@ -19,6 +23,7 @@ import { join } from 'node:path'
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 const DEFAULT_NAME = 'Courier'
 const DEFAULT_IDENTIFIER = 'com.waidesoper.courier'
+const UPDATE_DOWNLOAD_BASE = 'https://github.com/waidesoper/courier-desktop/releases/download'
 const APP_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/
 const BUNDLE_ID = /^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$/
 
@@ -44,6 +49,8 @@ Optional:
   --help                 Show this help
 
 To install beside the standard Courier, set both --name and --identifier.
+Each organisation build uses its own update channel, separate from standard Courier and from
+other organisations. Updates are read from that channel's latest.json in GitHub Releases.
 The Entra app must list this exact redirect URI under Authentication -> Add a platform ->
 Mobile and desktop applications:  http://localhost:53682/callback
 
@@ -149,14 +156,32 @@ if (/\.app$/i.test(identifier)) {
 
 const customName = appName !== DEFAULT_NAME
 const customIdentifier = identifier !== DEFAULT_IDENTIFIER
+// The channel is matched by the release workflow. A side-by-side build is keyed by its bundle
+// identifier; an org build that keeps the default identifier is keyed by its Entra client ID so
+// it still never shares the standard Courier update channel.
+const updateKey = customIdentifier ? identifier.toLowerCase() : clientId.toLowerCase()
+const updateChannel = `org-${updateKey}`
+const updateEndpoint = `${UPDATE_DOWNLOAD_BASE}/update-${updateChannel}/latest.json`
 
 const buildArgs = ['run', 'tauri', 'build']
 if (noBundle) buildArgs.push('--no-bundle')
 // Tauri merges this file over src-tauri/tauri.conf.json: productName sets the app and installer
-// name, and identifier sets the bundle ID and the per-user data folder.
+// name, identifier sets the bundle ID and the per-user data folder, and the updater endpoint
+// points at this organisation's own update channel.
 const tempDir = mkdtempSync(join(tmpdir(), 'courier-org-'))
 const configPath = join(tempDir, 'tauri.org.conf.json')
-writeFileSync(configPath, JSON.stringify({ productName: appName, identifier }, null, 2))
+writeFileSync(
+  configPath,
+  JSON.stringify(
+    {
+      productName: appName,
+      identifier,
+      plugins: { updater: { endpoints: [updateEndpoint] } }
+    },
+    null,
+    2
+  )
+)
 buildArgs.push('--config', configPath)
 buildArgs.push(...tauriArgs)
 
@@ -165,11 +190,13 @@ console.log(`  App name:        ${appName}`)
 console.log(`  Bundle ID:       ${identifier}`)
 console.log(`  App (client) ID: ${clientId}`)
 console.log(`  Tenant:          ${tenant}`)
+console.log(`  Update channel:  ${updateChannel}`)
+console.log(`  Update feed:     ${updateEndpoint}`)
 if (alias) {
   console.log('  Note: this tenant lets any work or school account sign in. Use your tenant ID or domain to limit it to your organisation.')
 }
 if (customName && !customIdentifier) {
-  console.log(`  Note: the bundle ID is still ${DEFAULT_IDENTIFIER}. This package replaces standard Courier and shares its settings. Set --identifier to install beside it.`)
+  console.log(`  Note: the bundle ID is still ${DEFAULT_IDENTIFIER}. This package replaces standard Courier and shares its settings. It still uses its own update channel. Set --identifier to install beside it.`)
 }
 if (customIdentifier && !customName) {
   console.log('  Note: the app name is still Courier. Set --name so you can tell both apps apart.')

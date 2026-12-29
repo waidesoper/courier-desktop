@@ -145,12 +145,55 @@ git push origin main v1.0.1
 ```
 
 The workflow builds both systems and creates a GitHub Release named `Courier 1.0.1` with generated
-notes. It attaches the `.deb`, `.AppImage` and `.exe` installers to the release. If a release for
-that tag already exists, the workflow uploads the installers to it again.
+notes. It attaches the `.deb`, `.AppImage` and `.exe` installers, their update signatures, and
+`latest.json` to the release. It then updates the `update-stable` channel release with the new
+`latest.json`. If a release for that tag already exists, the workflow uploads the files again.
+The version in the tag must match `package.json` and `src-tauri/tauri.conf.json`, or the workflow
+stops before it builds.
 
 When you run the workflow by hand, it builds the packages and keeps them as workflow artifacts; it
-does not create a release. You can fill the optional `client_id`, `tenant`, `app_name` and
-`identifier` fields to make an organisation package (see below).
+does not create a release unless you set `release_version` (for example `1.0.1`). The version must
+match the two version fields. You can fill the optional `client_id`, `tenant`, `app_name` and
+`identifier` fields to make an organisation package (see below). With `release_version` set, the
+workflow publishes an organisation release with the tag `org-<channel>-v<version>` and updates
+that organisation's own update channel. It never changes the standard Courier channel.
+
+### App updates
+
+Installed apps check GitHub Releases for signed updates. **Settings → Updates → Check for updates**
+checks the build's update channel, downloads and installs a newer signed version, and restarts the
+app. Settings and offline mail stay because the bundle identifier does not change.
+
+Update channels keep builds apart:
+
+- Standard Courier uses channel `stable` and reads
+  `https://github.com/waidesoper/courier-desktop/releases/download/update-stable/latest.json`.
+- An organisation build uses channel `org-<bundle identifier>` when it has its own identifier. If it
+  keeps the default identifier, it uses `org-<Entra client ID>` instead. Its app reads
+  `https://github.com/waidesoper/courier-desktop/releases/download/update-org-.../latest.json`.
+
+So standard Courier, Manion Plumbing, and any other organisation build do not update each other.
+Each channel is a small GitHub prerelease with the tag `update-<channel>` that holds only
+`latest.json`; keep those releases. The installers and signatures stay on the normal version
+releases.
+
+Updates are signed with a Tauri updater key. The public key is in `src-tauri/tauri.conf.json`. Keep
+the private key secret and backed up: without it, installed apps cannot install new updates unless
+they are reinstalled. Locally, the key is `~/.tauri/courier-desktop.key` (mode 0600). In GitHub
+Actions, it is the repository secret `TAURI_SIGNING_PRIVATE_KEY`. If the key has a password, also
+set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Local builds with installers or update files need the
+key path in `TAURI_SIGNING_PRIVATE_KEY`, for example:
+
+```bash
+export TAURI_SIGNING_PRIVATE_KEY="$HOME/.tauri/courier-desktop.key"
+```
+
+Limits:
+
+- Linux: the AppImage updates itself. The `.deb` package cannot update itself; install the new
+  `.deb` from the release page.
+- Windows: the NSIS installer updates itself. Windows may show a SmartScreen warning unless the
+  installer is code signed too.
 
 ## Package for your organisation (app ID and tenant already filled)
 
@@ -195,6 +238,12 @@ bun run package:org -- --client-id <GUID> --tenant <tenant> --bundles nsis
 To install beside standard Courier, set both `--name` and `--identifier`. If you change only the
 name, the package has the same identifier as standard Courier, so it can replace it and it shares
 its settings. If you change only the identifier, the package is still named Courier.
+
+Each organisation build has its own update channel, separate from standard Courier and from other
+organisations (see [App updates](#app-updates)). `package:org` prints the channel and feed URL, and
+bakes them into the package. To send an update, increase the version in `package.json` and
+`src-tauri/tauri.conf.json`, then run the GitHub Actions workflow by hand with the same organisation
+values and `release_version` set to the new version.
 
 The Entra app must list this redirect URI under **Authentication → Add a platform → Mobile and
 desktop applications**: `http://localhost:53682/callback`, with the delegated Graph permissions

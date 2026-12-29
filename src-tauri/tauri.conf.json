@@ -28,6 +28,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "category": "Productivity",
     "shortDescription": "Microsoft 365 mail, calendar, contacts and tasks, with PST/OST files",
     "longDescription": "Courier is a desktop mail, calendar, contacts and tasks app. It connects directly to Microsoft 365 and opens Outlook PST/OST data files on Windows and Linux.",
@@ -41,6 +42,17 @@
     "linux": {
       "deb": {
         "depends": []
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAzRjUzMjIyNzMyQjMwRjUKUldUMU1DdHpJakwxQTdNeDd3K3Y5MGUyd3VxZ1YwRTJldWtHZjgyNzJaVE44RlJUbTB6OWVSQXYK",
+      "endpoints": [
+        "https://github.com/waidesoper/courier-desktop/releases/download/update-stable/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }
