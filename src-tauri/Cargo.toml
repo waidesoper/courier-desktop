@@ -1,6 +1,6 @@
 [package]
 name = "courier-desktop"
-version = "1.0.0"
+version = "1.1.0"
 description = "Courier for Windows and Linux, with Outlook PST/OST support"
 authors = ["waidesoper"]
 license = "MIT"
